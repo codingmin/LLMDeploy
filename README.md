@@ -2,6 +2,44 @@
 
 通过TensorRT C++ API部署ResNet50模型，可通过本地图片和本地视频设备输入图片。
 
+# 目录结构与文件用途
+
+```text
+LLMDeploy/
+├── assets/
+│   └── fishOne.jpg                # 推理测试图片 (构建时自动拷贝到 build 目录)
+├── docs/
+│   ├── CPP_STYLE_GUIDE.md         # C++ 编码规范
+│   └── PERFORMANCE_HISTORY.md     # 性能优化过程记录
+├── scripts/
+│   ├── run_all.sh                 # 一键构建 + 运行: ctest 全部单测 + 主程序推理 (模型路径可选参数, 默认 build/model.onnx)
+│   └── perf_flamegraph.sh         # perf 采样并生成火焰图 (输出到 build/perf)
+├── src/
+│   ├── core/                      # 通用并发基础组件 (header-only)
+│   │   ├── BoundedQueue.hpp       # 有界阻塞队列: 多生产者-多消费者同步原语
+│   │   ├── NvtxRange.h            # NVTX range RAII 封装: Nsight profiling 打标
+│   │   └── ThreadPool.hpp         # 线程池: Submit 返回 std::future, 异常经 future 重抛; WorkerLoop 双层 try/catch, 单任务异常只丢该任务不杀 worker
+│   ├── deploy/                    # TensorRT 模型部署核心
+│   │   ├── IModelDeploy.h         # 模型部署抽象接口 (LoadModel/Inference)
+│   │   ├── ModelDeployTensorRT.*  # 接口的 TensorRT 实现: onnx 解析、engine 构建与推理
+│   │   ├── ModelDeployHelper.*    # 工具函数: 图片预处理、top-1 索引计算
+│   │   ├── LabelString.h          # ImageNet 1000 类中文标签表
+│   │   ├── Logger.h               # TensorRT ILogger 实现
+│   │   └── main.cpp               # 程序入口: 加载模型 -> 单张图片推理并输出类别
+│   └── pipeline/
+│       └── InferPipeline.hpp      # 推理流水线: PipelineOptions + RunBatchInference 装配; 坏帧由生产端记 warn 日志且不入队, 空帧哨兵结束消费
+├── test/                          # gtest 单元测试 (ctest 可跑)
+│   ├── test_bounded_queue.cpp     # BoundedQueue: 生产者消费者、满/空阻塞、析构语义
+│   ├── test_thread_pool.cpp       # ThreadPool: Submit/future/异常传递、并发 Submit 压力
+│   ├── test_infer_pipeline.cpp    # InferPipeline: CPU 侧流水线逻辑
+│   └── test_ModelDeployTensorRT.cpp # 真机端到端推理 (需 GPU; 模型路径经 LLMDEPLOY_ONNX_MODEL 传入, 未设置自动跳过)
+├── third_party/
+│   └── FlameGraph/                # 上游 FlameGraph 工具, 供 perf_flamegraph.sh 渲染火焰图
+├── GetAttributeModel.py           # 统计 onnx 模型总参数量
+├── CMakeLists.txt                 # 主构建: 可执行 ModelDeployTensorRT + 单测开关 LLMDEPLOY_BUILD_TESTS
+└── README.md
+```
+
 # 快速运行
 
 1、环境及相关依赖
@@ -26,21 +64,28 @@ git clone https://github.com/codingmin/LLMDeploy.git
 git clone https://huggingface.co/onnx-community/resnet-50-ONNX
 ```
 
-4、进入代码目录之后，**修改main函数中代码为本地相关路径或者设备**，编译和运行
+4、进入代码目录之后，编译和运行（模型 onnx 路径作为命令行参数传入）
 
 ```bash
 mkdir build 
 cd build
 cmake ..
-make
+make -j8
+./ModelDeployTensorRT /path/to/model.onnx
 ```
 
 运行进行推理，正常输出如下：
 
 ```bash
 Loading model from: model.onnx
-fishOne.jpg: Predicted class index: 392;predicted class name:  rock beauty, Holocanthus tricolor
-/dev/video0: Predicted class index: 593;predicted class name:  harmonica, mouth organ, harp
+Predicted class index: 392; predicted class name:  rock beauty, Holocanthus tricolor
+```
+
+一键构建 + 运行全部可执行文件（4 个 gtest 单测 + 主程序推理）：
+
+```bash
+./scripts/run_all.sh                       # 默认模型 build/model.onnx
+./scripts/run_all.sh /path/to/model.onnx   # 指定模型路径
 ```
 
 # 参考

@@ -7,20 +7,20 @@
 #include <string>
 #include <vector>
 
-#include "IModelDeploy.h"
-#include "Logger.h"
+#include "deploy/IModelDeploy.h"
+#include "deploy/Logger.h"
 
 class ModelDeployTensorRT : public IModelDeploy {
  public:
-  ModelDeployTensorRT() : m_logger(std::make_shared<MyLogger>()) {}
+  ModelDeployTensorRT()  {}
 
   ~ModelDeployTensorRT();
 
   ModelDeployTensorRT(const ModelDeployTensorRT& other) = delete;
   ModelDeployTensorRT& operator=(const ModelDeployTensorRT& other) = delete;
 
-  ModelDeployTensorRT(const ModelDeployTensorRT&& other) = delete;
-  ModelDeployTensorRT& operator=(const ModelDeployTensorRT&& other) = delete;
+  ModelDeployTensorRT(ModelDeployTensorRT&& other) = delete;
+  ModelDeployTensorRT& operator=(ModelDeployTensorRT&& other) = delete;
 
   virtual void LoadModel(const std::string& model_path) override;
 
@@ -31,7 +31,7 @@ class ModelDeployTensorRT : public IModelDeploy {
   bool InitInferenceResources();
   void Warmup();
 
-  std::shared_ptr<nvinfer1::ILogger> m_logger;
+  std::shared_ptr<nvinfer1::ILogger> m_logger = std::make_shared<MyLogger>();
   std::vector<char> m_engine_file;
   bool is_engine_built = false;
   std::shared_ptr<nvinfer1::ICudaEngine> m_engine;
