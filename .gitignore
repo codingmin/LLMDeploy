@@ -1,2 +1,4 @@
 build/
 *.engine
+third_party/
+docs/MODIFY_RECORD.md

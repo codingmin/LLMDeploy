@@ -12,9 +12,9 @@ LLMDeploy/
 │   ├── CPP_STYLE_GUIDE.md         # C++ 编码规范
 │   └── PERFORMANCE_HISTORY.md     # 性能优化过程记录
 ├── scripts/
-│   ├── run_all.sh                 # 一键构建 + 运行: ctest 全部单测 + 主程序推理 (模型路径可选参数, 默认 build/model.onnx)
-│   └── perf_flamegraph.sh         # perf 采样并生成火焰图 (输出到 build/perf)
+│   └── run_all.sh                 # 一键构建 + 运行: ctest 全部单测 + 主程序推理 (模型路径可选参数, 默认 build/model.onnx)
 ├── src/
+│   ├── main.cpp                   # 程序入口: 加载模型 -> 单张图片推理并输出类别
 │   ├── core/                      # 通用并发基础组件 (header-only)
 │   │   ├── BoundedQueue.hpp       # 有界阻塞队列: 多生产者-多消费者同步原语
 │   │   ├── NvtxRange.h            # NVTX range RAII 封装: Nsight profiling 打标
@@ -24,18 +24,17 @@ LLMDeploy/
 │   │   ├── ModelDeployTensorRT.*  # 接口的 TensorRT 实现: onnx 解析、engine 构建与推理
 │   │   ├── ModelDeployHelper.*    # 工具函数: 图片预处理、top-1 索引计算
 │   │   ├── LabelString.h          # ImageNet 1000 类中文标签表
-│   │   ├── Logger.h               # TensorRT ILogger 实现
-│   │   └── main.cpp               # 程序入口: 加载模型 -> 单张图片推理并输出类别
+│   │   └── Logger.h               # TensorRT ILogger 实现
 │   └── pipeline/
 │       └── InferPipeline.hpp      # 推理流水线: PipelineOptions + RunBatchInference 装配; 坏帧由生产端记 warn 日志且不入队, 空帧哨兵结束消费
 ├── test/                          # gtest 单元测试 (ctest 可跑)
+│   ├── CMakeLists.txt             # 测试构建: llmdeploy_add_test 统一注册
 │   ├── test_bounded_queue.cpp     # BoundedQueue: 生产者消费者、满/空阻塞、析构语义
 │   ├── test_thread_pool.cpp       # ThreadPool: Submit/future/异常传递、并发 Submit 压力
 │   ├── test_infer_pipeline.cpp    # InferPipeline: CPU 侧流水线逻辑
 │   └── test_ModelDeployTensorRT.cpp # 真机端到端推理 (需 GPU; 模型路径经 LLMDEPLOY_ONNX_MODEL 传入, 未设置自动跳过)
-├── third_party/
-│   └── FlameGraph/                # 上游 FlameGraph 工具, 供 perf_flamegraph.sh 渲染火焰图
-├── GetAttributeModel.py           # 统计 onnx 模型总参数量
+├── .clang-format                  # Google 风格 (2 空格缩进) 格式化配置
+├── .gitignore                     # 忽略 build/、*.engine、third_party/、docs/MODIFY_RECORD.md
 ├── CMakeLists.txt                 # 主构建: 可执行 ModelDeployTensorRT + 单测开关 LLMDEPLOY_BUILD_TESTS
 └── README.md
 ```
