@@ -1,8 +1,13 @@
-#ifndef LLMDEPLOY_LABEL_STRING_H_
-#define LLMDEPLOY_LABEL_STRING_H_
+#ifndef COMMONDEFINE_H_
+#define COMMONDEFINE_H_
 
 #include <string>
 #include <vector>
+
+const int kTargetH = 224;
+const int kTargetW = 224;
+const int kChannelNum = 3;
+const int kWarmupRuns = 3;
 
 const std::vector<std::string> imagenet_zh_labels = {
     " tench, Tinca tinca",
@@ -245,7 +250,7 @@ const std::vector<std::string> imagenet_zh_labels = {
     " Doberman, Doberman pinscher",
     " miniature pinscher",
     " Greater Swiss Mountain dog",
-    " Bernese mountain dog",  // 228 ✅ 伯恩山犬
+    " Bernese mountain dog",
     " Appenzeller",
     " EntleBucher",
     " boxer",
@@ -1009,4 +1014,5 @@ const std::vector<std::string> imagenet_zh_labels = {
     " bolete",
     " ear, spike, capitulum",
     " toilet tissue, toilet paper, bathroom tissue"};
+
 #endif

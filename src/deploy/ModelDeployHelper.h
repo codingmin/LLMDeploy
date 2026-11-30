@@ -10,14 +10,10 @@ class ModelDeployHelper {
  public:
   ModelDeployHelper() = delete;
 
-  static cv::Mat ReadImageFromVideoDevice(const std::string& video_device_path);
+  static std::vector<float> PreprocessImage(const std::string& image_path,const int target_h,
+                                            const int target_w);
 
-  static std::vector<float> PreprocessImage(const std::string& image_path, int target_h,
-                                            int target_w);
-
-  static std::vector<float> PreprocessImage(cv::Mat& input, int target_h, int target_w,
-                                            bool normalize = true);
-
-  static int GetMaxValueIndex(const std::vector<float>& prediction);
+  static std::vector<float> PreprocessImage(const cv::Mat& input, const int target_h, const int target_w,
+                                            const bool normalize = true);
 };
 #endif

@@ -1,7 +1,4 @@
-// ThreadPool 单元测试
 #include "core/ThreadPool.hpp"
-
-#include <gtest/gtest.h>
 
 #include <algorithm>
 #include <atomic>
@@ -11,8 +8,9 @@
 #include <thread>
 #include <vector>
 
-namespace {
+#include <gtest/gtest.h>
 
+namespace {
 
 TEST(ThreadPoolTest, ConstructWithZeroThreadsThrows) {
   EXPECT_THROW(deploy::ThreadPool pool(0), std::invalid_argument);
@@ -26,7 +24,6 @@ TEST(ThreadPoolTest, SubmitReturnsFutureWithResult) {
 }
 
 TEST(ThreadPoolTest, SubmitWorksWithMaxThreadCount) {
-  // 线程数上界 iMaxNumberOfThreads=32: 不抛异常, Submit 正常工作
   deploy::ThreadPool pool(32);
   auto fut = pool.Submit([] { return 40 + 2; });
   EXPECT_EQ(fut.get(), 42);
@@ -39,8 +36,6 @@ TEST(ThreadPoolTest, TaskExceptionPropagatesViaFuture) {
 }
 
 TEST(ThreadPoolTest, TasksRunConcurrently) {
-  // 4 个各睡 100ms 的任务, 4 线程池应 ~100ms 完成;
-  // 若串行则 400ms。阈值放宽到 250ms 防止 CI 抖动误报。
   deploy::ThreadPool pool(4);
   const auto t0 = std::chrono::steady_clock::now();
   std::vector<std::future<void>> futs;
@@ -59,13 +54,10 @@ TEST(ThreadPoolTest, AllSubmittedTasksExecute) {
   for (int i = 0; i < 1000; ++i)
     futs.push_back(pool.Submit([&counter] { ++counter; }));
   for (auto& f : futs) f.get();
-  EXPECT_EQ(counter.load(), 1000);  // 不丢任务、无数据竞争(投毒检测靠 ASan/TSan 另跑)
+  EXPECT_EQ(counter.load(), 1000);
 }
 
 TEST(ThreadPoolTest, ConcurrentSubmitFromManyThreadsNoLoss) {
-  // 多个生产者线程并发 Submit: 8 线程各投 250 个任务, 边投边被消费,
-  // 验证队列互斥正确 —— 不丢任务、不重复、无数据竞争。
-  // 每个生产者只写自己的 bucket, 收集 future 无需加锁。
   deploy::ThreadPool pool(4);
   constexpr int kProducers = 8;
   constexpr int kPerProducer = 250;
@@ -85,9 +77,6 @@ TEST(ThreadPoolTest, ConcurrentSubmitFromManyThreadsNoLoss) {
 }
 
 TEST(ThreadPoolTest, ConcurrentSubmitFutureTaskPairingIntact) {
-  // 并发 Submit 时 packaged_task 的打包/入队不能错位:
-  // 任务返回全局唯一 id, 全部 future.get() 后 id 应恰好是 0..N-1 各一次;
-  // 若 task 与 future 配对错乱则会出现重复或缺失。
   deploy::ThreadPool pool(4);
   constexpr int kProducers = 8;
   constexpr int kPerProducer = 100;
@@ -117,7 +106,6 @@ TEST(ThreadPoolTest, ConcurrentSubmitFutureTaskPairingIntact) {
 }
 
 TEST(ThreadPoolTest, DestructorJoinsWorkersAndDrainsNothing) {
-  // 析构即停止: 未执行的任务留在队列中丢弃, 但已运行任务必须被 join 完
   std::atomic<bool> ran{false};
   {
     deploy::ThreadPool pool(1);
@@ -125,8 +113,8 @@ TEST(ThreadPoolTest, DestructorJoinsWorkersAndDrainsNothing) {
       std::this_thread::sleep_for(std::chrono::milliseconds(30));
       ran = true;
     });
-  }  // 析构: join 正在运行的任务, 不会撕裂线程
+  }
   EXPECT_TRUE(ran.load());
 }
 
-}  // namespace
+}

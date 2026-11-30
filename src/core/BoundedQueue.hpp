@@ -7,9 +7,6 @@
 
 namespace deploy {
 
-// ---------------- 有界阻塞队列 (背压核心) ----------------
-// Push 在队列满时阻塞 (掐住生产端), Pop 在队列空时阻塞 (消费者等待)。
-// Stop() 唤醒所有等待者: 阻塞的 Pop 返回空对象, 阻塞的 Push 直接丢弃。
 template <class T>
 class BoundedQueue {
  public:
@@ -53,6 +50,6 @@ class BoundedQueue {
   bool stopped_ = false;
 };
 
-}  // namespace deploy
+}
 
-#endif  // LLMDEPLOY_BOUNDED_QUEUE_H_
+#endif

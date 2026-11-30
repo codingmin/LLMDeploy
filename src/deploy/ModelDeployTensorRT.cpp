@@ -1,20 +1,39 @@
 #include "deploy/ModelDeployTensorRT.h"
 
-#include <cuda_runtime.h>
-
 #include <chrono>
+#include <cctype>
 #include <fstream>
 #include <iostream>
 
 #include "NvInfer.h"
 #include "NvOnnxParser.h"
 
+#include "common/CudaCheck.h"
+#include "common/CommonDefine.h"
+
+static std::string GetGpuTag() {
+  int device = 0;
+  if (cudaGetDevice(&device) != cudaSuccess) {
+    return "gpu_unknown";
+  }
+  cudaDeviceProp prop{};
+  if (cudaGetDeviceProperties(&prop, device) != cudaSuccess) {
+    return "gpu_unknown";
+  }
+  std::string name = prop.name;
+  for (char& c : name) {
+    if (!std::isalnum(static_cast<unsigned char>(c))) {
+      c = '_';
+    }
+  }
+  return name + "_sm" + std::to_string(prop.major) + std::to_string(prop.minor);
+}
+
 static std::string MakeEngineFilePath(const std::string& model_path) {
   size_t dot_pos = model_path.find_last_of('.');
-  if (dot_pos == std::string::npos) {
-    return model_path + ".engine";
-  }
-  return model_path.substr(0, dot_pos) + ".engine";
+  std::string base = (dot_pos == std::string::npos) ? model_path : model_path.substr(0, dot_pos);
+  return base + "." + GetGpuTag() + ".trt" + std::to_string(NV_TENSORRT_MAJOR) + "." +
+         std::to_string(NV_TENSORRT_MINOR) + ".engine";
 }
 
 void ModelDeployTensorRT::LoadModel(const std::string& model_path) {
@@ -33,6 +52,8 @@ void ModelDeployTensorRT::LoadModel(const std::string& model_path) {
     m_engine_file.resize(static_cast<size_t>(file_size));
     fin.read(m_engine_file.data(), file_size);
     m_engine.reset(runtime->deserializeCudaEngine(m_engine_file.data(), m_engine_file.size()));
+    m_engine_file.clear();
+    m_engine_file.shrink_to_fit();
     if (m_engine) {
       std::cout << "[ModelDeployTensorRT] loaded engine from cache: " << engine_path << std::endl;
       if (!InitInferenceResources()) {
@@ -62,10 +83,11 @@ void ModelDeployTensorRT::LoadModel(const std::string& model_path) {
   }
 
   std::unique_ptr<IBuilderConfig> config{builder->createBuilderConfig()};
-  config->setMemoryPoolLimit(MemoryPoolType::kWORKSPACE, 1ULL << 30);
+  const long long kOneGB = 1LL << 30;
+  config->setMemoryPoolLimit(MemoryPoolType::kWORKSPACE, kOneGB);
 
   IOptimizationProfile* profile = builder->createOptimizationProfile();
-  const Dims fixed_dims{4, {1, 3, 224, 224}};
+  const Dims fixed_dims{4, {1, kChannelNum, kTargetH, kTargetW}};
   profile->setDimensions(network->getInput(0)->getName(), OptProfileSelector::kMIN, fixed_dims);
   profile->setDimensions(network->getInput(0)->getName(), OptProfileSelector::kOPT, fixed_dims);
   profile->setDimensions(network->getInput(0)->getName(), OptProfileSelector::kMAX, fixed_dims);
@@ -88,6 +110,8 @@ void ModelDeployTensorRT::LoadModel(const std::string& model_path) {
   }
 
   m_engine.reset(runtime->deserializeCudaEngine(m_engine_file.data(), m_engine_file.size()));
+  m_engine_file.clear();
+  m_engine_file.shrink_to_fit();
   if (!InitInferenceResources()) {
     throw std::runtime_error("Failed to init inference resources");
   }
@@ -153,19 +177,19 @@ bool ModelDeployTensorRT::InitInferenceResources() {
     return false;
   }
 
-  m_context->setTensorAddress(input_name, m_d_input);
-  m_context->setTensorAddress(output_name, m_d_output);
+  if (!m_context->setTensorAddress(input_name, m_d_input) ||
+      !m_context->setTensorAddress(output_name, m_d_output)) {
+    return false;
+  }
   return true;
 }
 
 void ModelDeployTensorRT::Warmup() {
-  constexpr int kWarmupRuns = 3;
-  const nvinfer1::Dims fixed_dims{4, {1, 3, 224, 224}};
   const std::vector<float> warmup_input(m_input_count, 0.0f);
 
   const auto start_time = std::chrono::steady_clock::now();
   for (int i = 0; i < kWarmupRuns; ++i) {
-    Inference(warmup_input, fixed_dims);
+    Inference(warmup_input);
   }
   const double elapsed_ms =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start_time)
@@ -174,9 +198,7 @@ void ModelDeployTensorRT::Warmup() {
             << " ms" << std::endl;
 }
 
-std::vector<float> ModelDeployTensorRT::Inference(const std::vector<float>& input_image,
-                                                  const nvinfer1::Dims& input_dims) {
-  (void)input_dims;
+std::vector<float> ModelDeployTensorRT::Inference(const std::vector<float>& input_image) {
   if (!is_engine_built || !m_context) {
     throw std::runtime_error("Inference engine is not built yet");
   }
@@ -185,15 +207,15 @@ std::vector<float> ModelDeployTensorRT::Inference(const std::vector<float>& inpu
   }
 
   std::copy(input_image.begin(), input_image.end(), m_p_input);
-  cudaMemcpyAsync(m_d_input, m_p_input, m_input_count * sizeof(float), cudaMemcpyHostToDevice,
-                  m_stream);
+  LLMDEPLOY_CUDA_CHECK(cudaMemcpyAsync(m_d_input, m_p_input, m_input_count * sizeof(float),
+                                       cudaMemcpyHostToDevice, m_stream));
 
   if (!m_context->enqueueV3(m_stream)) {
     throw std::runtime_error("enqueueV3 failed");
   }
 
-  cudaMemcpyAsync(m_p_output, m_d_output, m_output_count * sizeof(float), cudaMemcpyDeviceToHost,
-                  m_stream);
-  cudaStreamSynchronize(m_stream);
+  LLMDEPLOY_CUDA_CHECK(cudaMemcpyAsync(m_p_output, m_d_output, m_output_count * sizeof(float),
+                                       cudaMemcpyDeviceToHost, m_stream));
+  LLMDEPLOY_CUDA_CHECK(cudaStreamSynchronize(m_stream));
   return std::vector<float>(m_p_output, m_p_output + m_output_count);
 }

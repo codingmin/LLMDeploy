@@ -7,12 +7,13 @@
 #include <string>
 #include <vector>
 
+#include "common/Logger.h"
 #include "deploy/IModelDeploy.h"
-#include "deploy/Logger.h"
 
 class ModelDeployTensorRT : public IModelDeploy {
+
  public:
-  ModelDeployTensorRT()  {}
+  ModelDeployTensorRT() {}
 
   ~ModelDeployTensorRT();
 
@@ -24,8 +25,7 @@ class ModelDeployTensorRT : public IModelDeploy {
 
   virtual void LoadModel(const std::string& model_path) override;
 
-  virtual std::vector<float> Inference(const std::vector<float>& input_image,
-                                       const nvinfer1::Dims& input_dims) override;
+  virtual std::vector<float> Inference(const std::vector<float>& input_image) override;
 
  private:
   bool InitInferenceResources();

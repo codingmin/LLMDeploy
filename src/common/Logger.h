@@ -2,7 +2,6 @@
 #define LLMDEPLOY_LOGGER_H_
 
 #include <iostream>
-
 #include "NvInferRuntime.h"
 
 class MyLogger : public nvinfer1::ILogger {
